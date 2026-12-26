@@ -24,9 +24,9 @@ jobs:
           Expand-Archive HULKS-BLOWGAN-Windows-x64.zip unpack
           $game = Get-ChildItem unpack -Recurse -Filter 'HULKS BLOWGAN.exe' | Select-Object -First 1
           if (-not $game) { throw 'Game executable missing' }
-          $process = Start-Process -FilePath $game.FullName -ArgumentList '--headless --quit-after 120 --log-file smoke.log' -WorkingDirectory $PWD -PassThru
+          $process = Start-Process -FilePath $game.FullName -ArgumentList '--headless --verbose --quit-after 120 --log-file smoke.log' -WorkingDirectory $PWD -PassThru
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Game did not finish' }
           if ($process.ExitCode -ne 0) { throw "Game exited $($process.ExitCode)" }
-          $log = Get-Content -Raw smoke.log
+          $log = Get-Content -Raw -LiteralPath (Join-Path $game.DirectoryName smoke.log)
           Write-Output $log
-          if ($log -notmatch 'Godot Engine' -or $log -match '(?m)^\s*(SCRIPT ERROR|ERROR):') { throw 'Engine startup check failed' }
+          if ($log -notmatch 'Godot Engine' -or $log -notmatch 'res://main\.tscn' -or $log -match '(?m)^\s*(SCRIPT ERROR|ERROR):') { throw 'Engine startup check failed' }
