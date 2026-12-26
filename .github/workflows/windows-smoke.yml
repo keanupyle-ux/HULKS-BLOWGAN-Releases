@@ -1,0 +1,32 @@
+name: Verify Windows game
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Launch the shipped executable on Windows
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:RELEASE_TAG
+          if (-not $tag) { $tag = (gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName) }
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern HULKS-BLOWGAN-Windows-x64.zip
+          if ($LASTEXITCODE) { throw 'Release download failed' }
+          Expand-Archive HULKS-BLOWGAN-Windows-x64.zip unpack
+          $game = Get-ChildItem unpack -Recurse -Filter 'HULKS BLOWGAN.exe' | Select-Object -First 1
+          if (-not $game) { throw 'Game executable missing' }
+          $process = Start-Process -FilePath $game.FullName -ArgumentList '--headless --quit-after 120 --log-file smoke.log' -WorkingDirectory $PWD -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Game did not finish' }
+          if ($process.ExitCode -ne 0) { throw "Game exited $($process.ExitCode)" }
+          $log = Get-Content -Raw smoke.log
+          Write-Output $log
+          if ($log -notmatch 'Godot Engine' -or $log -match '(?m)^\s*(SCRIPT ERROR|ERROR):') { throw 'Engine startup check failed' }
